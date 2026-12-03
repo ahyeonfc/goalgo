@@ -24,6 +24,8 @@ main{max-width:960px;margin:0 auto;padding:.8rem max(1rem,env(safe-area-inset-ri
 .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:.6rem;overflow:hidden}
 .stage>div,.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .stage .off{visibility:hidden;pointer-events:none}
+.zoom{display:flex;gap:.5rem;margin-top:.6rem}
+.zoom button{flex:1;border:1px solid var(--line);border-radius:.6rem;padding:.55rem .4rem;font:inherit;font-weight:700;background:var(--card);color:var(--ink);cursor:pointer}
 .hint{color:var(--mute);font-size:.88rem;margin:.6rem .2rem 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:.8rem;padding:1rem;display:grid;gap:.7rem}
 .card h2{margin:0;font-size:1.05rem}
@@ -44,6 +46,11 @@ ol{margin:0;padding-left:1.2rem;color:var(--mute);font-size:.88rem}
       <button id="btnP" aria-pressed="false">파노라마 360°</button>
     </div>
     <div class="stage"><div id="pB"></div><div id="pP" class="off"></div></div>
+    <div class="zoom" id="zoom" hidden>
+      <button id="zOut" aria-label="넓게 보기">－ 넓게</button>
+      <button id="zMid" aria-label="가운데로">가운데</button>
+      <button id="zIn" aria-label="확대">＋ 확대</button>
+    </div>
     <p class="hint" id="hint">버튼을 누르면 같은 시각에서 화면이 바뀝니다. 파노라마는 손가락(마우스)으로 끌어서 둘러보세요.</p>
   </section>
 
@@ -116,8 +123,29 @@ if(!B && !P){
     const eB=document.getElementById('pB'), eP=document.getElementById('pP');
     eB.classList.toggle('off',m!=='b'); eP.classList.toggle('off',m!=='p');
     btnB.setAttribute('aria-pressed',m==='b'); btnP.setAttribute('aria-pressed',m==='p');
+    document.getElementById('zoom').hidden=(m!=='p');
   };
   show(mode);
+  // 파노라마 360°: 처음엔 확대(좁은 시야)로 보여 주고 끌어서 둘러보게. fov 는 유튜브가 30~120° 만 받음
+  const FOV0=55, FOVMIN=30, FOVMAX=120;
+  let zoomed=false;
+  function sph(o){
+    const p=players.p; if(!p||!p.setSphericalProperties) return false;
+    try{
+      const c=p.getSphericalProperties()||{};
+      if(c.fov===undefined) return false;          // 아직 360° 화면이 준비 안 됨
+      p.setSphericalProperties(Object.assign({yaw:c.yaw||0,pitch:c.pitch||0,roll:0,fov:c.fov},o));
+      return true;
+    }catch(e){ return false; }
+  }
+  function firstZoom(){   // 360° 화면이 준비될 때까지 몇 번 시도
+    if(zoomed) return;
+    let n=0; const t=setInterval(()=>{ if(sph({fov:FOV0,yaw:0,pitch:0})||++n>20){ zoomed=true; clearInterval(t); } },300);
+  }
+  const fovNow=()=>{ try{ return (players.p.getSphericalProperties()||{}).fov||100 }catch(e){ return 100 } };
+  document.getElementById('zIn').onclick=()=>sph({fov:Math.max(FOVMIN,fovNow()-15)});
+  document.getElementById('zOut').onclick=()=>sph({fov:Math.min(FOVMAX,fovNow()+15)});
+  document.getElementById('zMid').onclick=()=>sph({yaw:0,pitch:0});
   // 같은 시각으로 넘겨서 바꾸기
   function swap(to){
     if(to===mode||!players[to]||!ready[to]) { if(to!==mode && !ready[to]) document.getElementById('hint').textContent='영상을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'; return; }
@@ -129,6 +157,7 @@ if(!B && !P){
       if(playing) nxt.playVideo(); else nxt.pauseVideo();
     }catch(e){}
     mode=to; show(mode);
+    if(to==='p') firstZoom();
     document.getElementById('hint').textContent='버튼을 누르면 같은 시각에서 화면이 바뀝니다. 파노라마는 손가락(마우스)으로 끌어서 둘러보세요.';
   }
   btnB.onclick=()=>swap('b'); btnP.onclick=()=>swap('p');
@@ -137,6 +166,7 @@ if(!B && !P){
     const mk=(el,id,key)=>{ players[key]=new YT.Player(el,{videoId:id,width:'100%',height:'100%',
       playerVars:{playsinline:1,rel:0,modestbranding:1},
       events:{onReady:()=>{ready[key]=true; show(mode)},
+              onStateChange:e=>{ if(key==='p' && e.data===1) firstZoom(); },
               onError:e=>{document.getElementById('hint').textContent=(key==='b'?'중계':'파노라마')+' 영상을 재생할 수 없습니다(오류 '+e.data+'). 유튜브에서 \'일부 공개\'로 바꿨는지 확인해 주세요.'}}}); };
     if(B) mk('pB',B,'b');
     if(P) mk('pP',P,'p');
