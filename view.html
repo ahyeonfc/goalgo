@@ -173,8 +173,10 @@ if(!B && !P){
     nz=Math.min(ZMAX(),Math.max(1,nz));
     x=px-(px-x)*nz/z; y=py-(py-y)*nz/z; z=nz; clamp();
   }
+  // 처음 화면: 앤에버 '중계 뷰 OFF'처럼 가로 약 100°만 보이게(화면을 꽉 채우는 것보다 작아지지는 않게)
+  const zStart=()=>{const s=st(), b=base(), hf=parseFloat(q.get('pf'))||180; return Math.min(ZMAX(),Math.max(zFill(), hf/100*s.w/b.w));};
   function reset(fill){
-    const s=st(), b=base(); z=fill?zFill():1;
+    const s=st(), b=base(); z=fill?zStart():1;
     x=(s.w-b.w*z)/2; y=(s.h-b.h*z)/2; clamp();
   }
   new ResizeObserver(()=>{ if(z) clamp(); else reset(true); }).observe(stage);
