@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f3d2a">
 <title>골고 경기 보기</title>
-<!-- 경기 보기: 유튜브에 올린 중계 영상과 파노라마 영상을 같은 시각으로 오가며 본다.
-     파노라마는 평평한 panorama.mp4 를 올린 것. 이 화면이 직접 끌기·확대를 처리한다(유튜브 360° 조작에 기대지 않음).
-     주소: view.html?b=중계영상&p=파노라마영상&t=제목&pa=파노라마가로세로비
-       b·p 는 유튜브 링크 또는 영상 id, pa 는 파노라마 가로÷세로(없으면 2.28)
-     두 영상은 '일부 공개'여야 다른 사람 화면에서도 재생된다(비공개는 올린 사람만). -->
+<!-- 경기 보기: 유튜브에 올린 파노라마 영상 '하나'로 중계 화면과 파노라마 화면을 오간다.
+     - 중계: 경기 정보(matches/경기이름.json)의 카메라 경로대로 파노라마의 일부를 잘라 크게 보여 준다(앤에버 중계 뷰와 같은 방식)
+     - 파노라마: 끌기·두 손가락(휠) 확대·폰 돌리기로 둘러본다
+     주소: view.html?m=경기이름&v=유튜브영상&t=제목
+     영상은 유튜브에 '일부 공개'로 올려야 다른 사람 화면에서도 재생된다. -->
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f7f5,#0e1512);--card:light-dark(#fff,#16211c);--ink:light-dark(#11231a,#e8f1ec);--mute:light-dark(#5b6b62,#9db0a5);--line:light-dark(#dde6e0,#2a3a32);--deep:#0f3d2a;--go:#16a34a;--bad:#b91c1c}
 *{box-sizing:border-box}
@@ -27,24 +27,22 @@ main{max-width:960px;margin:0 auto;padding:.8rem max(1rem,env(safe-area-inset-ri
 #vwrap:fullscreen{background:#000;padding:.5rem;justify-content:center}
 #vwrap:fullscreen .stage{aspect-ratio:auto;flex:1;border-radius:0}
 .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:.6rem;overflow:hidden}
-#pB,.stage>iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 #panBox{position:absolute;left:0;top:0;will-change:transform}
 #panBox>*{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 #pad{position:absolute;inset:0;touch-action:none;cursor:grab}
 #pad.drag{cursor:grabbing}
-.stage .off{visibility:hidden;pointer-events:none}
-#bigPlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:4rem;height:4rem;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:1.6rem;pointer-events:none}
 .bar{display:flex;align-items:center;gap:.5rem;background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:.4rem .5rem}
 .bar button{border:0;background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:1.05rem;padding:.3rem .5rem;cursor:pointer;border-radius:.4rem;min-width:2.4rem}
 .bar input[type=range]{flex:1;min-width:0;accent-color:var(--go)}
 .bar .tm{font-size:.82rem;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 .zoom{display:flex;gap:.5rem}
 .zoom button{flex:1;border:1px solid var(--line);border-radius:.6rem;padding:.5rem .3rem;font:inherit;font-weight:700;background:var(--card);color:var(--ink);cursor:pointer}
+.zoom button[aria-pressed="true"]{background:var(--go);color:#fff;border-color:var(--go)}
 .hint{color:var(--mute);font-size:.88rem;margin:.2rem .2rem 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:.8rem;padding:1rem;display:grid;gap:.7rem}
 .card h2{margin:0;font-size:1.05rem}
 label{display:grid;gap:.25rem;font-size:.9rem;color:var(--mute)}
-input:not([type=range]){font:inherit;padding:.6rem .7rem;border:1px solid var(--line);border-radius:.5rem;background:var(--bg);color:var(--ink);width:100%}
+input:not([type=range]),select{font:inherit;padding:.6rem .7rem;border:1px solid var(--line);border-radius:.5rem;background:var(--bg);color:var(--ink);width:100%}
 .btn{border:0;border-radius:.6rem;padding:.7rem 1rem;font:inherit;font-weight:700;background:var(--go);color:#fff;cursor:pointer}
 .out{word-break:break-all;font-size:.85rem;background:var(--bg);border:1px dashed var(--line);border-radius:.5rem;padding:.6rem}
 .err{color:var(--bad);font-size:.9rem}
@@ -61,42 +59,37 @@ ol{margin:0;padding-left:1.2rem;color:var(--mute);font-size:.88rem}
     </div>
     <div id="vwrap">
       <div class="stage" id="stage">
-        <div id="pB"></div>
-        <div id="panBox" class="off"><div id="pP"></div></div>
-        <div id="pad" class="off" aria-label="파노라마: 끌어서 이동, 두 손가락이나 휠로 확대"></div>
-        <button id="bigPlay" hidden aria-hidden="true">▶</button>
+        <div id="panBox"><div id="yt"></div></div>
+        <div id="pad" aria-label="끌어서 둘러보기, 두 손가락이나 휠로 확대, 톡 누르면 재생·멈춤"></div>
       </div>
-      <div id="pctl" hidden>
-        <div class="bar">
-          <button id="play" aria-label="재생">▶</button>
-          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치">
-          <span class="tm" id="tm">0:00 / 0:00</span>
-          <button id="fs" aria-label="크게 보기">⛶</button>
-        </div>
-        <div class="zoom" style="margin-top:.5rem">
-          <button id="zOut">－ 축소</button>
-          <button id="zAll">전체 보기</button>
-          <button id="zIn">＋ 확대</button>
-        </div>
-        <div class="zoom" style="margin-top:.5rem" id="gyroRow" hidden>
-          <button id="gyro" aria-pressed="false">📱 폰 돌려서 보기: 꺼짐</button>
-        </div>
+      <div class="bar">
+        <button id="play" aria-label="재생">▶</button>
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치">
+        <span class="tm" id="tm">0:00 / 0:00</span>
+        <button id="fs" aria-label="크게 보기">⛶</button>
+      </div>
+      <div class="zoom" id="pctl" hidden>
+        <button id="zOut">－ 축소</button>
+        <button id="zAll">전체 보기</button>
+        <button id="zIn">＋ 확대</button>
+      </div>
+      <div class="zoom" id="gyroRow" hidden>
+        <button id="gyro" aria-pressed="false">📱 폰 돌려서 보기: 꺼짐</button>
       </div>
     </div>
-    <p class="hint" id="hint">버튼을 누르면 같은 시각에서 화면이 바뀝니다.</p>
+    <p class="hint" id="hint"></p>
   </section>
 
   <section id="maker" class="card" hidden>
     <h2>경기 보기 링크 만들기</h2>
     <ol>
-      <li>중계 영상(broadcast.mp4)과 파노라마(panorama.mp4)를 유튜브에 <b>일부 공개</b>로 올립니다.</li>
-      <li>두 영상의 링크를 아래에 붙여 넣고 <b>링크 만들기</b>를 누릅니다.</li>
+      <li>작업실의 <b>④ 유튜브에 올리기</b>로 파노라마(panorama.mp4)를 유튜브에 <b>일부 공개</b>로 올립니다.</li>
+      <li>아래에서 경기를 고르고, 올린 영상의 유튜브 링크를 붙여 넣은 뒤 <b>링크 만들기</b>를 누릅니다.</li>
       <li>나온 링크를 단톡방에 올리면 됩니다.</li>
     </ol>
+    <label>경기 <select id="inM"><option value="">불러오는 중…</option></select></label>
     <label>제목 <input id="inT" placeholder="예: 12월 7일 아현축구회"></label>
-    <label>중계 영상 유튜브 링크 <input id="inB" placeholder="https://youtu.be/..." inputmode="url"></label>
-    <label>파노라마 유튜브 링크 <input id="inP" placeholder="https://youtu.be/..." inputmode="url"></label>
-    <label>파노라마 가로÷세로 (모르면 비워 두세요) <input id="inA" placeholder="2.28" inputmode="decimal"></label>
+    <label>파노라마 유튜브 링크 <input id="inV" placeholder="https://youtu.be/..." inputmode="url"></label>
     <button class="btn" id="make">링크 만들기</button>
     <p class="err" id="err" hidden></p>
     <div id="res" hidden style="display:grid;gap:.5rem">
@@ -111,8 +104,7 @@ ol{margin:0;padding-left:1.2rem;color:var(--mute);font-size:.88rem}
 
 <script>
 const $=id=>document.getElementById(id);
-// 유튜브 링크·id → 영상 id(11자)
-function vid(s){
+function vid(s){       // 유튜브 링크·id → 영상 id(11자)
   s=(s||'').trim(); if(!s) return '';
   if(/^[\w-]{11}$/.test(s)) return s;
   try{
@@ -124,21 +116,26 @@ function vid(s){
   return '';
 }
 const q=new URLSearchParams(location.search);
-const B=vid(q.get('b')), P=vid(q.get('p')), T=q.get('t')||'';
-const A=Math.min(8,Math.max(1,parseFloat(q.get('pa'))||2.28));   // 파노라마 가로÷세로
+const V=vid(q.get('v')||q.get('p')), M=(q.get('m')||'').replace(/[^\w-]/g,''), T=q.get('t')||'';
 if(T){$('title').textContent=T; document.title=T+' · 골고';}
+const fmtDate=id=>{const m=id.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)/); return m?`${+m[2]}월 ${+m[3]}일 ${m[4]}:${m[5]}`:id};
 
-if(!B && !P){
+if(!V){
   // ---------------- 링크 만들기 ----------------
   $('maker').hidden=false;
+  fetch('matches/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]).then(list=>{
+    const s=$('inM'); s.innerHTML='';
+    if(!list.length){ s.innerHTML='<option value="">(아직 올라온 경기가 없습니다)</option>'; return; }
+    for(const m of list){ const o=document.createElement('option'); o.value=m.id; o.textContent=fmtDate(m.id)+'  ('+m.id+')'; s.appendChild(o); }
+  });
   $('make').onclick=()=>{
-    const b=vid($('inB').value), p=vid($('inP').value), a=parseFloat($('inA').value), err=$('err');
+    const v=vid($('inV').value), m=$('inM').value, err=$('err');
     err.hidden=true;
-    if(!b||!p){err.textContent='유튜브 링크를 알아보지 못했습니다. 두 칸 모두 유튜브 영상 링크를 붙여 넣어 주세요.'; err.hidden=false; return;}
+    if(!v){err.textContent='유튜브 링크를 알아보지 못했습니다. 올린 영상의 링크를 붙여 넣어 주세요.'; err.hidden=false; return;}
     const u=new URL('view.html',location.href); u.search='';
-    u.searchParams.set('b',b); u.searchParams.set('p',p);
-    if($('inT').value.trim()) u.searchParams.set('t',$('inT').value.trim());
-    if(a>1 && a<8) u.searchParams.set('pa',a.toFixed(3));
+    if(m) u.searchParams.set('m',m);
+    u.searchParams.set('v',v);
+    const t=$('inT').value.trim()||(m?fmtDate(m):''); if(t) u.searchParams.set('t',t);
     $('link').textContent=u.href; $('open').href=u.href; $('res').hidden=false;
   };
   $('copy').onclick=()=>{
@@ -151,17 +148,18 @@ if(!B && !P){
 }else{
   // ---------------- 경기 보기 ----------------
   $('viewer').hidden=false;
-  const btnB=$('btnB'), btnP=$('btnP'), stage=$('stage'), box=$('panBox'), pad=$('pad');
-  if(!B) btnB.disabled=true;
-  if(!P) btnP.disabled=true;
-  let mode=B?'b':'p', players={}, ready={b:!B,p:!P};
+  const stage=$('stage'), box=$('panBox'), pad=$('pad'), btnB=$('btnB'), btnP=$('btnP');
+  let info=null;                // 경기 정보: 파노라마 펼침 값(cyl) + 카메라 경로
+  let A=parseFloat(q.get('pa'))||2.28;    // 파노라마 가로÷세로(경기 정보가 오면 바뀜)
+  let HF=180;                   // 파노라마 가로 각도(도)
+  let mode='p', P=null, ready=false;
 
-  // 파노라마 위치·확대: 상자(box)를 무대(stage) 안에서 옮기고 키운다
-  let z=0, x=0, y=0;                       // z: 1 = 전체가 보이는 크기
+  // ---- 파노라마 상자 옮기기·키우기 ----
+  let z=0, x=0, y=0;            // z: 1 = 파노라마 전체가 보이는 크기
   const st=()=>({w:stage.clientWidth,h:stage.clientHeight});
   const base=()=>{const s=st(); const w=Math.min(s.w,s.h*A); return {w,h:w/A}};
-  const zFill=()=>{const s=st(), b=base(); return Math.max(s.w/b.w,s.h/b.h)};   // 화면을 꽉 채우는 확대
-  const ZMAX=()=>zFill()*3;
+  const zFill=()=>{const s=st(), b=base(); return Math.max(s.w/b.w,s.h/b.h)};
+  const ZMAX=()=>zFill()*4;
   function clamp(){
     const s=st(), b=base(), w=b.w*z, h=b.h*z;
     x = w<=s.w ? (s.w-w)/2 : Math.min(0,Math.max(s.w-w,x));
@@ -169,19 +167,50 @@ if(!B && !P){
     box.style.width=w+'px'; box.style.height=h+'px';
     box.style.transform=`translate(${x}px,${y}px)`;
   }
-  function zoomAt(nz,px,py){
-    nz=Math.min(ZMAX(),Math.max(1,nz));
-    x=px-(px-x)*nz/z; y=py-(py-y)*nz/z; z=nz; clamp();
-  }
-  // 처음 화면: 앤에버 '중계 뷰 OFF'처럼 가로 약 100°만 보이게(화면을 꽉 채우는 것보다 작아지지는 않게)
-  const zStart=()=>{const s=st(), b=base(), hf=parseFloat(q.get('pf'))||180; return Math.min(ZMAX(),Math.max(zFill(), hf/100*s.w/b.w));};
-  function reset(fill){
-    const s=st(), b=base(); z=fill?zStart():1;
-    x=(s.w-b.w*z)/2; y=(s.h-b.h*z)/2; clamp();
-  }
+  function zoomAt(nz,px,py){ nz=Math.min(ZMAX(),Math.max(1,nz)); x=px-(px-x)*nz/z; y=py-(py-y)*nz/z; z=nz; clamp(); }
+  const zStart=()=>{const s=st(), b=base(); return Math.min(ZMAX(),Math.max(zFill(), HF/100*s.w/b.w));};   // 가로 약 100°
+  function reset(fill){ const s=st(), b=base(); z=fill?zStart():1; x=(s.w-b.w*z)/2; y=(s.h-b.h*z)/2; clamp(); }
   new ResizeObserver(()=>{ if(z) clamp(); else reset(true); }).observe(stage);
 
-  // 끌기·두 손가락 확대·휠 확대·누르면 재생/멈춤
+  // ---- 중계: 카메라 경로 → 파노라마에서 보여 줄 네모 ----
+  function camAt(t){          // t초의 [좌우 각(라디안), 위아래 각(라디안), 가로 화각(도)]
+    const r=info.rate, n=info.yaw.length; let k=t*r; if(k<0) k=0; if(k>n-1) k=n-1;
+    const i=Math.floor(k), j=Math.min(n-1,i+1), a=k-i, L=(u,v)=>u+(v-u)*a;
+    return [L(info.yaw[i],info.yaw[j])*Math.PI/180, L(info.pitch[i],info.pitch[j])*Math.PI/180, L(info.hfov[i],info.hfov[j])];
+  }
+  function fwd(th,vv){        // 방향 → 파노라마 픽셀(원통 펼침)
+    const c=info.cyl; return [(th-c.t0)*c.f-0.5, (vv-c.v0)*c.f-0.5];
+  }
+  function showCam(t){
+    const s=st(), c=info.cyl, [th,pt,hf]=camAt(t);
+    const [uc,vc]=fwd(th,Math.tan(pt));
+    const wpx=hf*Math.PI/180*c.f;                    // 보여 줄 폭(파노라마 픽셀)
+    const k=s.w/wpx;                                 // 파노라마 1픽셀 → 화면 몇 픽셀
+    z=c.W*k/base().w; x=s.w/2-(uc+0.5)*k; y=s.h/2-(vc+0.5)*k; clamp();
+  }
+
+  // ---- 재생 시각(유튜브가 알려 주는 시각은 띄엄띄엄이라 사이를 이어 줌) ----
+  let tRep=0, tAt=0, playing=false;
+  function nowT(){ return playing ? tRep+(performance.now()-tAt)/1000 : tRep; }
+  function syncT(){ if(!P||!ready) return; try{ const t=P.getCurrentTime(), s=P.getPlayerState(); playing=(s===1);
+      if(Math.abs(t-nowT())>0.25||!playing){ tRep=t; tAt=performance.now(); } }catch(e){} }
+  setInterval(syncT,200);
+  (function loop(){ if(mode==='b'&&info&&z) showCam(nowT()); requestAnimationFrame(loop); })();
+
+  // ---- 화면 바꾸기 ----
+  function show(m){
+    mode=m;
+    btnB.setAttribute('aria-pressed',m==='b'); btnP.setAttribute('aria-pressed',m==='p');
+    $('pctl').hidden=(m!=='p'); $('gyroRow').hidden=!(m==='p'&&touch&&typeof DeviceMotionEvent!=='undefined');
+    $('hint').textContent = m==='b'
+      ? '중계: 카메라가 경기를 따라갑니다. 화면을 끌면 파노라마로 바뀝니다.'
+      : '파노라마: 끌어서 둘러보고, 두 손가락(PC는 마우스 휠)이나 ＋·－ 로 확대합니다. 화면을 톡 누르면 재생·멈춤.';
+    if(m==='p') clamp();
+  }
+  btnB.onclick=()=>{ if(info) show('b'); };
+  btnP.onclick=()=>{ if(mode==='b'){ show('p'); } else { reset(true); } };
+
+  // ---- 끌기·두 손가락 확대·휠 확대·톡 누르면 재생/멈춤 ----
   const pts=new Map(); let downAt=0, moved=0, pinch=null;
   pad.addEventListener('pointerdown',e=>{
     pad.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -191,10 +220,12 @@ if(!B && !P){
   pad.addEventListener('pointermove',e=>{
     const p=pts.get(e.pointerId); if(!p) return;
     const dx=e.clientX-p.x, dy=e.clientY-p.y; p.x=e.clientX; p.y=e.clientY;
-    if(pts.size===1){ moved+=Math.abs(dx)+Math.abs(dy); x+=dx; y+=dy; clamp(); }
+    if(Math.abs(dx)+Math.abs(dy)>0 && mode==='b' && moved+Math.abs(dx)+Math.abs(dy)>8) show('p');   // 중계 중에 끌면 파노라마로
+    if(pts.size===1){ moved+=Math.abs(dx)+Math.abs(dy); if(mode==='p'){ x+=dx; y+=dy; clamp(); } }
     else if(pts.size===2 && pinch){
       const [a,b]=[...pts.values()], r=stage.getBoundingClientRect();
-      moved+=99; zoomAt(pinch.z*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);
+      moved+=99; if(mode==='b') show('p');
+      zoomAt(pinch.z*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);
     }
   });
   const up=e=>{
@@ -203,97 +234,71 @@ if(!B && !P){
     if(pts.size===0){ pad.classList.remove('drag'); if(moved<8 && Date.now()-downAt<400) togglePlay(); }
   };
   pad.addEventListener('pointerup',up); pad.addEventListener('pointercancel',up);
-  pad.addEventListener('wheel',e=>{ e.preventDefault(); const r=stage.getBoundingClientRect();
+  pad.addEventListener('wheel',e=>{ e.preventDefault(); if(mode==='b') show('p'); const r=stage.getBoundingClientRect();
     zoomAt(z*Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top); },{passive:false});
   const zc=f=>{const s=st(); zoomAt(z*f,s.w/2,s.h/2)};
   $('zIn').onclick=()=>zc(1.35); $('zOut').onclick=()=>zc(1/1.35); $('zAll').onclick=()=>reset(false);
 
-  // 폰을 돌리면 그만큼 파노라마가 따라 움직임(자이로). pf = 파노라마 가로 각도(도), 없으면 180
-  const HF=Math.min(360,Math.max(60,parseFloat(q.get('pf'))||180));
+  // ---- 폰 돌리면 파노라마가 따라 움직임 ----
   const touch=matchMedia('(pointer:coarse)').matches;
-  let gyroOn=false, gyroAsked=false, lastT=0;
+  let gyroOn=false, listening=false, lastT=0;
   function onMotion(e){
     const now=performance.now(), dt=Math.min(0.1,(now-(lastT||now))/1000); lastT=now;
     if(!gyroOn||mode!=='p'||!z||!e.rotationRate) return;
     const r=e.rotationRate, a=(((screen.orientation&&screen.orientation.angle)??window.orientation??0)%360+360)%360;
-    let yaw, pit;                                   // 화면 기준 좌우 돌림·위아래 기울임(초당 도)
-    if(a===90){yaw=r.beta; pit=-r.gamma}
-    else if(a===270){yaw=-r.beta; pit=r.gamma}
-    else if(a===180){yaw=-r.gamma; pit=-r.beta}
-    else {yaw=r.gamma; pit=r.beta}
-    const ppd=base().w*z/HF;                        // 1도에 몇 픽셀
+    let yaw, pit;
+    if(a===90){yaw=r.beta; pit=-r.gamma} else if(a===270){yaw=-r.beta; pit=r.gamma}
+    else if(a===180){yaw=-r.gamma; pit=-r.beta} else {yaw=r.gamma; pit=r.beta}
+    const ppd=base().w*z/HF;
     x+=(yaw||0)*dt*ppd; y+=(pit||0)*dt*ppd; clamp();
   }
-  function setGyro(on){
-    gyroOn=on; $('gyro').setAttribute('aria-pressed',on);
-    $('gyro').textContent='📱 폰 돌려서 보기: '+(on?'켜짐':'꺼짐');
-  }
-  let listening=false;
+  function setGyro(on){ gyroOn=on; $('gyro').setAttribute('aria-pressed',on); $('gyro').textContent='📱 폰 돌려서 보기: '+(on?'켜짐':'꺼짐'); }
   function startGyro(){
-    if(listening) { setGyro(!gyroOn); return; }   // 이미 허락받았으면 켜고 끄기만
-    gyroAsked=true;
+    if(listening){ setGyro(!gyroOn); return; }
     const go=()=>{ if(!listening){ addEventListener('devicemotion',onMotion); listening=true; } setGyro(true); };
     if(typeof DeviceMotionEvent!=='undefined' && typeof DeviceMotionEvent.requestPermission==='function'){
       DeviceMotionEvent.requestPermission().then(s=>{ if(s==='granted') go(); else $('hint').textContent='폰 움직임 사용을 허용해야 돌려서 볼 수 있습니다.'; }).catch(()=>{});
     }else go();
   }
-  if(touch && typeof DeviceMotionEvent!=='undefined'){
-    $('gyroRow').hidden=false;
-    $('gyro').onclick=startGyro;
-    // 아이폰은 허락을 손가락 동작 안에서만 물을 수 있어 첫 터치 때 켠다. 안드로이드는 바로 켠다.
-    if(typeof DeviceMotionEvent.requestPermission==='function') pad.addEventListener('pointerdown',()=>{ if(!gyroAsked) startGyro(); },{once:true});
-    else startGyro();
-  }
+  $('gyro').onclick=startGyro;
 
-  // 파노라마 재생 단추·위치 막대(유튜브 단추는 끌기 판에 가려지므로 직접 만든다)
+  // ---- 재생 단추·위치 막대·크게 보기 ----
   const fmt=s=>{s=Math.max(0,Math.floor(s||0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-  function togglePlay(){ const p=players.p; if(!p||!ready.p) return; try{ p.getPlayerState()===1?p.pauseVideo():p.playVideo(); }catch(e){} }
+  function togglePlay(){ if(!P||!ready) return; try{ P.getPlayerState()===1?P.pauseVideo():P.playVideo(); }catch(e){} }
   $('play').onclick=togglePlay;
   let seeking=false;
   $('seek').addEventListener('input',()=>{seeking=true});
-  $('seek').addEventListener('change',()=>{ const p=players.p; try{ p.seekTo(p.getDuration()*$('seek').value/1000,true);}catch(e){} seeking=false; });
+  $('seek').addEventListener('change',()=>{ try{ const t=P.getDuration()*$('seek').value/1000; P.seekTo(t,true); tRep=t; tAt=performance.now(); }catch(e){} seeking=false; });
   setInterval(()=>{
-    if(mode!=='p'||!ready.p||!players.p) return;
-    const p=players.p; let t=0,d=0,s=-1; try{t=p.getCurrentTime();d=p.getDuration();s=p.getPlayerState();}catch(e){}
-    if(!seeking && d) $('seek').value=Math.round(t/d*1000);
-    $('tm').textContent=fmt(t)+' / '+fmt(d);
-    $('play').textContent=s===1?'❚❚':'▶'; $('bigPlay').hidden=(s===1||s===3);
+    if(!ready) return; let d=0,s=-1; try{d=P.getDuration();s=P.getPlayerState();}catch(e){}
+    const t=nowT(); if(!seeking && d) $('seek').value=Math.round(t/d*1000);
+    $('tm').textContent=fmt(t)+' / '+fmt(d); $('play').textContent=s===1?'❚❚':'▶';
   },250);
   $('fs').onclick=()=>{ const w=$('vwrap');
     if(document.fullscreenElement) document.exitFullscreen();
     else if(w.requestFullscreen) w.requestFullscreen().catch(()=>{});
     else if(w.webkitRequestFullscreen) w.webkitRequestFullscreen(); };
 
-  const show=m=>{
-    $('pB').classList.toggle('off',m!=='b');
-    box.classList.toggle('off',m!=='p'); pad.classList.toggle('off',m!=='p');
-    $('pctl').hidden=(m!=='p'); if(m!=='p') $('bigPlay').hidden=true;
-    btnB.setAttribute('aria-pressed',m==='b'); btnP.setAttribute('aria-pressed',m==='p');
-    $('hint').textContent = m==='p'
-      ? '파노라마: 끌어서 옆으로 옮기고, 두 손가락(PC는 마우스 휠)이나 ＋·－ 로 확대합니다. 화면을 톡 누르면 재생·멈춤.'
-      : '버튼을 누르면 같은 시각에서 화면이 바뀝니다.';
-  };
-  show(mode);
-
-  // 같은 시각으로 넘겨서 바꾸기
-  function swap(to){
-    if(to===mode) return;
-    if(!players[to]||!ready[to]){ $('hint').textContent='영상을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'; return; }
-    const cur=players[mode], nxt=players[to];
-    let t=0, playing=false;
-    try{ t=cur.getCurrentTime()||0; playing=cur.getPlayerState()===1; cur.pauseVideo(); }catch(e){}
-    try{ nxt.seekTo(t,true); if(playing) nxt.playVideo(); else nxt.pauseVideo(); }catch(e){}
-    mode=to; show(mode);
+  // ---- 경기 정보 불러오기 ----
+  btnB.disabled=true;
+  show('p');
+  if(M){
+    fetch('matches/'+M+'.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{
+      if(!j||!j.cyl){ $('hint').textContent='경기 정보를 찾지 못해 파노라마만 볼 수 있습니다.'; return; }
+      info=j; A=j.cyl.W/j.cyl.H; HF=(j.cyl.t1-j.cyl.t0)*180/Math.PI;
+      if(!T){ $('title').textContent=fmtDate(M); }
+      btnB.disabled=false; reset(true); show('b');
+    });
+  }else{
+    $('hint').textContent='경기 정보가 없는 링크라 파노라마만 볼 수 있습니다.';
   }
-  btnB.onclick=()=>swap('b'); btnP.onclick=()=>swap('p');
 
+  // ---- 유튜브 ----
   window.onYouTubeIframeAPIReady=()=>{
-    const mk=(el,id,key,vars)=>{ players[key]=new YT.Player(el,{videoId:id,width:'100%',height:'100%',
-      playerVars:Object.assign({playsinline:1,rel:0,modestbranding:1,iv_load_policy:3},vars),
-      events:{onReady:()=>{ready[key]=true; show(mode)},
-              onError:e=>{$('hint').textContent=(key==='b'?'중계':'파노라마')+' 영상을 재생할 수 없습니다(오류 '+e.data+'). 유튜브에서 \'일부 공개\'로 바꿨는지 확인해 주세요.'}}}); };
-    if(B) mk('pB',B,'b',{});
-    if(P) mk('pP',P,'p',{controls:0,disablekb:1,fs:0});
+    P=new YT.Player('yt',{videoId:V,width:'100%',height:'100%',
+      playerVars:{playsinline:1,rel:0,modestbranding:1,iv_load_policy:3,controls:0,disablekb:1,fs:0},
+      events:{onReady:()=>{ready=true}, onStateChange:()=>syncT(),
+              onError:e=>{$('hint').textContent='영상을 재생할 수 없습니다(오류 '+e.data+'). 유튜브에서 \'일부 공개\'로 올렸는지 확인해 주세요.'}}});
   };
   const s=document.createElement('script'); s.src='https://www.youtube.com/iframe_api'; document.head.appendChild(s);
 }
