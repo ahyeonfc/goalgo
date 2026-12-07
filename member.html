@@ -977,7 +977,7 @@ function rankHtml(){
 function cam2Html(){
   let ok=false;try{ok=!!(window.GoalGo&&typeof GoalGo.openCam2==='function')}catch(_){}
   if(!ok)return '';
-  return `<div style="margin:.2rem 0 .8rem"><button class="pri" data-cam2="open" style="width:100%;padding:.8rem;font-size:1.05rem">📷📷 두 폰 촬영 열기</button><p class="hint" style="margin:.3rem 0 0">왼쪽·오른쪽 캠(골고 캠2)을 인터넷 없이 연결해 같이 녹화해요.</p></div>`;
+  return `<div style="margin:.2rem 0 .8rem"><button class="pri" data-cam2="open" style="width:100%;padding:.8rem;font-size:1.05rem">📷 경기 촬영 열기</button><p class="hint" style="margin:.3rem 0 0">촬영 폰(골고 캠2) 한 대 또는 두 대를 인터넷 없이 연결해 이 폰으로 녹화를 시작·정지해요.</p></div>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cam2]');if(b){try{GoalGo.openCam2()}catch(_){}}});
 function camHtml(){
