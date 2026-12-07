@@ -178,13 +178,19 @@ if(!V){
     const i=Math.floor(k), j=Math.min(n-1,i+1), a=k-i, L=(u,v)=>u+(v-u)*a;
     return [L(info.yaw[i],info.yaw[j])*Math.PI/180, L(info.pitch[i],info.pitch[j])*Math.PI/180, L(info.hfov[i],info.hfov[j])];
   }
-  function fwd(th,vv){        // 방향 → 파노라마 픽셀(원통 펼침)
-    const c=info.cyl; return [(th-c.t0)*c.f-0.5, (vv-c.v0)*c.f-0.5];
+  function fwd(th,vv){        // 방향 → 파노라마 픽셀. 펼침 방식은 영상을 만든 쪽(stitch/proj.py)과 같아야 한다
+    const c=info.cyl;
+    if(c.proj==='pannini'){   // [추가] 2026-12-07 앤에버 모양(뒤로 d 만큼 물러나 본 원통)
+      const a=th-c.tc, d=(c.d==null?1:c.d), S=(d+1)/(d+Math.cos(a));
+      return [(S*Math.sin(a)-c.x0)*c.f-0.5, (S*vv-c.y0)*c.f-0.5];
+    }
+    return [(th-c.t0)*c.f-0.5, (vv-c.v0)*c.f-0.5];
   }
   function showCam(t){
     const s=st(), c=info.cyl, [th,pt,hf]=camAt(t);
     const [uc,vc]=fwd(th,Math.tan(pt));
-    const wpx=hf*Math.PI/180*c.f;                    // 보여 줄 폭(파노라마 픽셀)
+    const hr=hf*Math.PI/360;
+    const wpx=fwd(th+hr,0)[0]-fwd(th-hr,0)[0];       // 보여 줄 폭(파노라마 픽셀): 화각 양 끝이 놓이는 자리 사이
     const k=s.w/wpx;                                 // 파노라마 1픽셀 → 화면 몇 픽셀
     z=c.W*k/base().w; x=s.w/2-(uc+0.5)*k; y=s.h/2-(vc+0.5)*k; clamp();
   }
